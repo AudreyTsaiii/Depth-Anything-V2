@@ -40,5 +40,5 @@ canyons/flatiron/imgs/<timestamp>.tiff canyons/flatiron/depth/<timestamp>_SeaErr
 - 固定使用 [FLSea VI](https://www.kaggle.com/datasets/viseaonlab/flsea-vi) 的 **Kaggle version 5**。
 - 使用 12 個序列的原始 RGB（`imgs/`）與相同時間戳 GT；不含 Stereo 或增強版 RGB。
 - 已完成所選 40,998 個檔案的 CRC 校驗並記錄逐檔 SHA-256。
-- 下載方式、來源版本紀錄、逐檔 SHA-256 與排除清單**待提交**，供核對資料內容。
+- [下載與校驗說明](FLSEA_DATA_DOWNLOAD.md)、[來源版本紀錄](../data_manifests/flsea_vi_v5/source.json)、[逐檔 SHA-256](../data_manifests/flsea_vi_v5/SHA256SUMS) 與 [8 張排除清單](../data_manifests/flsea_vi_v5/excluded_samples.json) 已提供，供核對資料內容。
 - 大型影像不提交至 Git；以固定來源版本、檔案校驗清單與正式 split 確保實驗使用相同資料。
