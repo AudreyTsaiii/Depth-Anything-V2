@@ -89,14 +89,15 @@
   "verified_usable_paths": 40970,
   "split_reproduction": "pass",
   "unit_tests": {
-    "passed": 6,
+    "passed": 13,
     "command": "python -m unittest discover -s tests -v"
   },
   "evaluation_sanity": {
     "synthetic_checks": 9,
     "real_val_gt_checks": 5,
     "status": "pass",
-    "preset_max_depth_m": 20.0,
-    "note": "Existing evaluation preset was not modified. This is a reader/GT-as-pred check, not a model benchmark."
-  }
+    "preset_max_depth_m": 40.0,
+    "note": "Repeated with the shared 40 m preset. This is a reader/GT-as-pred check, not a model benchmark."
+  },
+  "depth_range_verification": "data_manifests/flsea_vi_v5/depth_range_verification.json"
 }

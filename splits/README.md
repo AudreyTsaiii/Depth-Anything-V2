@@ -35,7 +35,7 @@ test_pairs = read_list("splits/test.txt", "data/flsea_vi")
 - 訓練只讀 train；以 val AbsRel 選 checkpoint 與消融設定。
 - test 僅用於固定方法的最終評估，不用它選模組、權重或超參數。
 - 後續標註／未標註（L／U）子集只能從 train 再分；不能把 val／test 加進 pseudo-label 訓練。
-- split 只決定樣本歸屬，不裁切影像、不修改 GT、不變更深度單位或評估上限。`max_depth` 狀態見[資料交接](../docs/FLSEA_TEAM_HANDOFF.md)。
+- split 只決定樣本歸屬，不裁切影像、不修改 GT。FLSea loader 與評估統一使用 `max_depth=40.0`，見[資料交接與訓練接入說明](../docs/FLSEA_TEAM_HANDOFF.md)。
 
 ## 場景分組依據與限制
 
@@ -66,4 +66,4 @@ python -m tools.flsea.build_splits --check --data-root data/flsea_vi
 
 [summary.json](summary.json) 記錄各集合、序列、分組數量，以及來源與清單雜湊；[SHA256SUMS](SHA256SUMS) 包含三份 TXT、三份 JSONL 與 summary 的逐檔 SHA-256。檢查涵蓋完整分配、不重複樣本、序列／已宣告群組不跨集合、跨集合無位元組相同的 RGB，以及排除清單確實生效。
 
-已用實際資料確認全部 40,970 個路徑存在，組員的 `evaluation.datasets.read_list` 可讀取三份清單；另抽查各集合首／中／末共 9 對影像及 GT，並通過 6 項工具測試、評估工具的合成資料檢查與前 5 張 val GT 自我評估。詳見 [split_verification.json](../data_manifests/flsea_vi_v5/split_verification.json)。
+已用實際資料確認全部 40,970 個路徑存在，組員的 `evaluation.datasets.read_list` 可讀取三份清單；另抽查各集合首／中／末共 9 對影像及 GT。更新 40 m 設定後已通過 13 項測試，並重跑評估工具的合成資料檢查與前 5 張 val GT 自我評估。詳見 [split_verification.json](../data_manifests/flsea_vi_v5/split_verification.json)；額外 37 對真實 TIFF 的範圍一致性檢查見 [depth_range_verification.json](../data_manifests/flsea_vi_v5/depth_range_verification.json)。
