@@ -86,7 +86,10 @@
       "usable": 1091
     }
   },
-  "formal_splits_status": "not_released",
+  "formal_splits_status": "released",
+  "formal_splits_release": "flsea_vi_v5_sequence_v1",
+  "formal_splits_plan": "data_manifests/flsea_vi_v5/split_plan.json",
+  "formal_splits_summary": "splits/summary.json",
   "full_source_uncompressed_bytes": 92353619766,
   "download_example": {
     "package": "kagglehub",

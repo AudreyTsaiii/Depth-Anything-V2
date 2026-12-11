@@ -38,7 +38,9 @@
 
 ## 3. 資料格式約定
 
-### Split 清單（C 提供正式版）
+### Split 清單（C 已提供正式版）
+正式清單與分組依據見 [splits/README.md](../splits/README.md)：train 18,014 對、val 951 對、test 1,520 對。使用全組相同的 `flsea_vi_v5_sequence_v1`，不要自行隨機重切。
+
 每行一筆，路徑相對於 `--data-root`，空白分隔：
 ```
 canyons/flatiron/imgs/16233051861828660.tiff canyons/flatiron/depth/16233051861828660_SeaErra_abs_depth.tif
@@ -125,6 +127,6 @@ val_absrel = summary["per_image"]["abs_rel"]   # 用這個選 checkpoint
 ## 7. 待確認事項
 
 - [ ] FLSea GT 單位與 `max_depth`（C）
-- [ ] 正式 split 清單 `splits/{train,val,test}.txt`（C）
+- [x] 正式 split 清單 `splits/{train,val,test}.txt`（C，`flsea_vi_v5_sequence_v1`；見 [split 說明](../splits/README.md)）
 - [ ] 第 3 天固定 4–6 張定性圖 → `evaluation/qual_samples.txt`（E）
 - [ ] 第 3 天 C 定稿評估腳本後，用定稿版重算零樣本（E）

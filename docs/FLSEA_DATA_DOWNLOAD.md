@@ -9,6 +9,7 @@
 | 8 張無有效 GT 的排除清單 | [excluded_samples.json](../data_manifests/flsea_vi_v5/excluded_samples.json) |
 | Windows／Linux 校驗工具 | [verify_files.py](../tools/flsea/verify_files.py) |
 | 完整資料校驗結果 | [verification.json](../data_manifests/flsea_vi_v5/verification.json) |
+| 正式 train／val／test、數量與 split SHA-256 | [splits/README.md](../splits/README.md) |
 
 以下命令在包含上述檔案的 repo 根目錄執行。資料版本以固定的 `/versions/5` 與逐檔雜湊為準。
 
@@ -67,7 +68,7 @@ python tools/flsea/verify_files.py --data-root data/flsea_vi --report outputs/fl
 - 排除：8 對。
 - 可用：20,485 對。
 
-這是資料可用性排除清單，**不是正式 train／val／test split**。正式切分仍待完成場景重疊檢查後交付；進度見 [資料交接說明](FLSEA_TEAM_HANDOFF.md)。
+排除清單用於資料可用性篩選；[正式專題 split v1](../splits/README.md) 已套用這 8 筆排除，分成 train 18,014 對、val 951 對、test 1,520 對。直接使用已提交的 split，不要自行隨機重切。
 
 ## 4. 已執行的驗證
 
