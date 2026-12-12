@@ -53,7 +53,11 @@ def masked_median_mad(x: torch.Tensor, mask: torch.Tensor, eps: float = 1e-6):
     B = x.shape[0]
     xf, mf = x.reshape(B, -1), mask.reshape(B, -1)
     n = mf.sum(1)
-    t = torch.nanmedian(xf.masked_fill(~mf, float("nan")), dim=1).values
+    # Same value as torch.nanmedian (lower median of the valid pixels), but via a stable sort:
+    # nanmedian picks an arbitrary index among tied values on CUDA, and under bf16 autocast
+    # ties are common, so the gradient landed on a different pixel every run (D, 12/12).
+    srt = torch.sort(xf.masked_fill(~mf, float("inf")), dim=1, stable=True).values
+    t = srt.gather(1, ((n - 1) // 2).clamp(min=0)[:, None])[:, 0]
     t = torch.where(n > 0, t, torch.zeros_like(t))
     dev = torch.where(mf, (xf - t[:, None]).abs(), torch.zeros_like(xf))
     s = dev.sum(1) / n.clamp(min=1)
