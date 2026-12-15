@@ -48,7 +48,8 @@ def build_model(cfg: dict, load_pretrained: bool = True) -> torch.nn.Module:
                  blocks=lc["blocks"], dropout=lc["dropout"])
 
     if cfg["se"]["enabled"]:
-        raise NotImplementedError("se.enabled=true：SE 模組由 B 實作，合併後在 training/model.py 接上")
+        from depth_anything_v2.se import add_se
+        add_se(model, reduction=cfg["se"]["reduction"])
     return model
 
 
