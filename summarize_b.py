@@ -13,7 +13,7 @@ b_best, b_mean = bs["best_val"]["abs_rel"], sum(bv) / len(bv)
 rows = []
 for d in sorted(p for p in glob.glob("outputs/B_*") if os.path.isdir(p)):
     name = os.path.basename(d)
-    if name == "B_lora_smoke":
+    if name == "B_lora_smoke" or name.startswith("B_mem_"):
         continue
     if not os.path.exists(os.path.join(d, "summary.json")):
         print(f"[未完成] {name}")
