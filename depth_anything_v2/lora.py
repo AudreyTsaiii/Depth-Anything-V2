@@ -40,6 +40,7 @@ def add_lora(model, r=8, alpha=16, targets=("q", "v"), blocks=None, dropout=0.0)
     for i in (range(len(attns)) if blocks is None else blocks):
         old = attns[i].qkv
         attns[i].qkv = LoRAQKV(old, r, alpha, targets, dropout).to(old.weight.device)
+        print(f"LoRA -> block {i}.attn.qkv  targets={targets}  r={r}")
     return model
 
 

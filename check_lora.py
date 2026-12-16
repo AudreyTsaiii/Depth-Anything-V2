@@ -27,11 +27,15 @@ print("max diff", (out - ref).abs().max().item())
 count_params(model)
 
 # 3. 梯度只流到該流的地方
-model.train()
-model(x).mean().backward()
+model.zero_grad(set_to_none=True)
+model(x).mean().backward()                           # 真的做一次反向傳播，才會有梯度
+no_grad_decoder = []
 for k, p in model.named_parameters():
+    if k.startswith("pretrained.") and "lora_" not in k:
+        assert p.grad is None, k
     if "lora_B" in k:
         assert p.grad is not None and p.grad.abs().sum() > 0, k
-    if ".base." in k:
-        assert p.grad is None, k
+    if k.startswith("depth_head.") and p.grad is None:
+        no_grad_decoder.append(k)
+print("decoder params without grad:", no_grad_decoder)
 print("grad check ok")
