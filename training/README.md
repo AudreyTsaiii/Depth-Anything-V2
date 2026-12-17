@@ -27,6 +27,13 @@ python -m training.train --config configs/train/baseline_vits_392.json --eval-on
     --ckpt outputs/baseline_vits_392/ckpt/best.pth --split test --save-pred
 ```
 
+**簡短寫法（建議）**：`training/run.sh <392|518|設定檔> <實驗名稱> [key=value ...]`，會自動用對應的 baseline 設定、寫 note、把畫面存到 `outputs/<實驗名稱>.log`：
+
+```bash
+training/run.sh 392 A_L3_edge loss.preset='"ssi_gm_edge"'
+training/run.sh 392 freeze_partial6_392 freeze.mode='"partial"' freeze.trainable_last_blocks=6
+```
+
 `--set` 可以改 config 裡任何欄位，值用 JSON 寫法：字串要加引號 `'"poly"'`，清單 `'["q","v"]'`。打錯欄位名稱會直接報錯。
 
 ## 2. 各線怎麼用
@@ -48,7 +55,7 @@ python -m training.train --config configs/train/baseline_vits_392.json --eval-on
 |---|---|---|
 | 模型 | DA V2 ViT-S 官方權重 | |
 | loss | `ssi_gm`（L_ssi + 2·L_gm） | DA V2 論文；A 的 L2 |
-| optimizer | AdamW，wd 0.01，編碼器 lr 5e-6，解碼器 10× | DA V2 論文 |
+| optimizer | AdamW，wd 0.01，編碼器 lr：**392 用 2e-6、518 用 5e-7**，解碼器 10× | DA V2 論文用 5e-6；在 FLSea 上實測較低的 lr 較好，且 518 需要比 392 更低（見下方「學習率實驗」） |
 | 排程 | poly，power 0.9，無 warmup | DA V2 程式 |
 | batch | 有效 batch 8；518 用 4×2 梯度累積（10 GB 顯卡放不下 8） | |
 | epoch | 5 | 暫定 |
@@ -98,3 +105,61 @@ python -m losses.sanity_check                                       # A 的 loss
 - **test 只在最後報告時跑一次**，不能拿來選模型或調參；選模型一律看 val。
 - 訓練中的 val 評估用 fp32 推論，與零樣本評估同一條路徑。
 - 正式消融不要設 `data.val_limit`、`train.max_steps`、`data.train_limit`。
+
+## 學習率實驗（D，ViT-S，seed 0，5 epochs，val）
+
+### 392（2026-12-13）
+
+| encoder lr | 最佳 epoch | val AbsRel ⬇️ | RMSE ⬇️ | δ1 ⬆️ | 5 epoch 平均 AbsRel |
+|---|---|---|---|---|---|
+| 5e-6（論文） | 0 | 0.0856 | 0.2426 | 0.9272 | 0.0926 |
+| **2e-6（採用）** | 3 | **0.0758** | **0.2234** | **0.9403** | **0.0789** |
+| 1e-6 | 0 | 0.0787 | 0.2274 | 0.9376 | 0.0802 |
+
+- 5e-6 在 epoch 0 之後明顯變差；2e-6、1e-6 每個 epoch 都比它好。
+- 同一次訓練中，epoch 之間 val AbsRel 會上下跳約 ±0.003。單一 seed 下，差距小於約 0.005 不宜視為真的改善。
+- 輸出尺度（`pred_median`）會隨訓練持續變大，lr 越小越慢（5e-6：2.9e13，2e-6：1.1e8，1e-6：2.2e5）。評估時超過 float16 上限的預測整張以 float32 保存（`evaluation.evaluate.storage_disparity`），不影響分數；表中數字是改用此規則前以「除以中位數再轉 float16」算的，兩者只差捨入誤差。
+- 實驗名稱：`baseline_vits_392`（5e-6）、`lr_enc2e-6_392`、`lr_enc1e-6_392`。
+
+### 518（2026-12-14）
+
+| encoder lr | 最佳 epoch | val AbsRel ⬇️ | RMSE ⬇️ | δ1 ⬆️ | 5 epoch 平均 AbsRel | 最後的 `pred_median` |
+|---|---|---|---|---|---|---|
+| 2e-6 | 0 | 0.0822 | 0.2321 | 0.9322 | 0.0842 | 2.5e10 |
+| 1e-6 | 0 | 0.0773 | 0.2219 | 0.9401 | 0.0810 | 5.0e6 |
+| **5e-7（採用）** | 0 | **0.0722** | **0.2130** | **0.9462** | **0.0760** | 2.9e4 |
+| 2.5e-7 | 0 | 0.0728 | 0.2174 | 0.9476 | 0.0749 | 884 |
+
+- 518 用 2e-6 比 392 用 2e-6 差，所以 518 需要更低的 lr。從 2e-6 降到 5e-7 一路變好；再降到 2.5e-7 就不再明顯變好（最佳值差 0.0006、平均差 0.001，都在雜訊範圍內），因此採用 5e-7（依團隊規則以最佳 val AbsRel 選）。
+- 518 的四種 lr 最佳值都出現在 epoch 0。連 2.5e-7 也一樣，代表這不只是 lr 太高：模型在第一個 epoch 內就取得大部分改善。
+- 5e-7 的 518（0.0722）略好於 392 baseline（0.0758），差距在雜訊範圍內。
+- 實驗名稱：`baseline_vits_518`（2e-6）、`lr_enc1e-6_518`、`lr_enc5e-7_518`、`lr_enc2.5e-7_518`。
+
+### 交叉解析度檢查（val AbsRel）
+
+| 模型 | 用 392 推論 | 用 518 推論 |
+|---|---|---|
+| 零樣本 | 0.1066 | 0.1039 |
+| 392 訓練，lr 2e-6 | 0.0758 | 0.0757 |
+| 518 訓練，lr 2e-6 | 0.0873 | 0.0822 |
+
+- 518 推論本身沒有問題（零樣本 518 較好）；差異來自 518 的訓練。
+- 同一個 seed 的資料順序相同，不同 lr 的訓練在同一個 epoch 會一起變好或變差（例如兩次 518 的 epoch 2 都約 0.087）。epoch 之間的跳動主要來自資料順序。
+
+### 解碼器 lr 倍率與排程（392，2026-12-17）
+
+以 392 baseline（encoder lr 2e-6、解碼器 10×、poly 0.9、無 warmup）為基準，一次只改一項。腳本：`training/d_lr_ablation.sh`。
+
+| 實驗 | 改動 | 最佳 epoch | val AbsRel ⬇️ | RMSE ⬇️ | δ1 ⬆️ | 5 epoch 平均 AbsRel |
+|---|---|---|---|---|---|---|
+| `lr_enc2e-6_392`（基準） | — | 3 | **0.0758** | 0.2234 | 0.9403 | 0.0789 |
+| `D_ratio5_392` | 解碼器 5× | 3 | **0.0757** | 0.2238 | 0.9435 | 0.0783 |
+| `D_ratio20_392` | 解碼器 20× | 2 | 0.0827 | 0.2354 | 0.9281 | 0.0848 |
+| `D_cosine_392` | cosine 排程 | 4 | 0.0788 | 0.2291 | 0.9370 | 0.0811 |
+| `D_warmup_392` | warmup 500 步 | 3 | 0.0812 | 0.2315 | 0.9347 | 0.0823 |
+
+- 5× 與 10× 差距 0.0001，在雜訊範圍內（約 ±0.005），維持 10×。
+- 20× 每個 epoch 都較差，解碼器 lr 過大有害。
+- cosine 與 warmup 都沒有幫助：lr 本來就小，warmup 只讓前期學得更慢。
+- 結論：維持基準設定（10×、poly、無 warmup），整合實驗沿用。
+- `D_ratio20_392` 中途中斷一次，從 epoch 2 結束的 checkpoint 續跑完成。
