@@ -2,7 +2,8 @@
 
 Saves raw model output (affine-invariant disparity, original resolution) as
 float16 .npy per sample (float32 if needed), then scores it with evaluation/evaluate.py so the
-numbers are reproducible from the saved predictions alone.
+numbers are reproducible from the saved predictions alone. --ckpt accepts the
+official weights or a training-framework checkpoint (outputs/<exp>/ckpt/best.pth).
 
 Example
 -------
@@ -50,7 +51,10 @@ def main():
     model = DepthAnythingV2(**MODEL_CONFIGS[a.encoder])
     if not a.random_init:
         ckpt = a.ckpt or f"checkpoints/depth_anything_v2_{a.encoder}.pth"
-        model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
+        state = torch.load(ckpt, map_location="cpu", weights_only=True)
+        if isinstance(state, dict) and "model" in state:  # training-framework checkpoint (outputs/<exp>/ckpt/*.pth)
+            state = state["model"]
+        model.load_state_dict(state)
     model = model.to(device).eval()
 
     pred_dir = os.path.join(a.out, "pred")
