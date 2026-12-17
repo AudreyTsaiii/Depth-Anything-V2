@@ -33,13 +33,17 @@
 | 指標 | AbsRel、SqRel、RMSE、RMSE_log、log10、SILog、δ1/δ2/δ3（報告主要看 AbsRel、RMSE、δ1） |
 | 選 checkpoint | 用 **val** 的 AbsRel；**test 不能拿來調參或選模型** |
 
-> ⚠️ FLSea 的 `max_depth` 目前暫定 20 m（`datasets.py`），等 C 檢查 GT 後確認，第 4 天鎖進 config。
+FLSea 已統一使用 [configs/flsea.json](../configs/flsea.json)：`scale_to_m=1.0`、`min_depth=0.001`、`max_depth=40.0`，有效範圍為 `0.001 < GT < 40`。train／val／test loader 與此評估 preset 共用設定與遮罩函式；[訓練接入說明](../docs/FLSEA_TEAM_HANDOFF.md#d-的訓練框架接入)提供用法。
+
+舊 20 m 評估數字須用 40 m 重算；若已有原始預測 `.npy` 可直接重新評估。正式比較請使用預設 `--preset flsea`，不要以 `--max-depth 20` 覆寫。40 m 限制 GT 與對齊後的評估深度，不截斷原始相對逆深度輸出。
 
 ---
 
 ## 3. 資料格式約定
 
-### Split 清單（C 提供正式版）
+### Split 清單（C 已提供正式版）
+正式清單與分組依據見 [splits/README.md](../splits/README.md)：train 18,014 對、val 951 對、test 1,520 對。使用全組相同的 `flsea_vi_v5_sequence_v1`，不要自行隨機重切。
+
 每行一筆，路徑相對於 `--data-root`，空白分隔：
 ```
 canyons/flatiron/imgs/16233051861828660.tiff canyons/flatiron/depth/16233051861828660_SeaErra_abs_depth.tif
@@ -50,10 +54,11 @@ canyons/flatiron/imgs/16233051861828660.tiff canyons/flatiron/depth/162330518618
 - 檔名 = `sample_key(rgb_path, data_root) + ".npy"`：相對路徑去副檔名、`/` 換成 `__`
   例：`canyons/flatiron/imgs/123.tiff` → `canyons__flatiron__imgs__123.npy`
 - 解析度不同沒關係，評估時會自動 resize 回 GT 大小。
+- 相對逆深度的尺度不固定。共用的 `storage_disparity` 函式會先檢查有限值，再依單張預測的絕對值上限選擇精度。超過 65,504 時整張保留 float32，其餘使用 float16。舊檔若已溢位，請用原權重重新推論到新目錄。
 
 ```python
-from evaluation.evaluate import sample_key
-np.save(f"{pred_dir}/{sample_key(rgb_path, data_root)}.npy", disp.astype(np.float16))
+from evaluation.evaluate import sample_key, storage_disparity
+np.save(f"{pred_dir}/{sample_key(rgb_path, data_root)}.npy", storage_disparity(disp))
 ```
 
 ### 序列名稱
@@ -135,8 +140,8 @@ val_absrel = summary["per_image"]["abs_rel"]   # 用這個選 checkpoint
 
 ## 7. 待確認事項
 
-- [ ] FLSea GT 單位與 `max_depth`（C）
-- [ ] 正式 split 清單 `splits/{train,val,test}.txt`（C）
+- [x] FLSea GT 單位與 `max_depth`（C，公尺／`scale_to_m=1.0`／`max_depth=40.0`，已與訓練 loader 同步）
+- [x] 正式 split 清單 `splits/{train,val,test}.txt`（C，`flsea_vi_v5_sequence_v1`；見 [split 說明](../splits/README.md)）
 - [x] 固定 6 張定性圖 → `evaluation/qual_samples.txt`（E，全部取自 test 的 Horse Canyon，只依零樣本結果挑選，不用來選模型）。由上到下：
   1. 近距離礁石 2. 中距離（繩子、框架）3. 明亮沙地和岩壁 4. 混濁遠景（遠處被壓近）5. 昏暗岩縫（暗＝遠）6. 開放水域和魚（水域無 GT）
 - [ ] 第 3 天 C 定稿評估腳本後，用定稿版重算零樣本（E）
