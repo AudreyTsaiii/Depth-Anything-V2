@@ -11,6 +11,10 @@ loss 在 disparity 空間逐張影像計算。
 | `losses/overfit_loss.py` | GPU 小資料煙霧測試：各 preset 訓練 ViT-S，392，ViT-B 偽標籤 | `python -m losses.overfit_loss --steps 150` |
 | `losses/calibrate_edge.py` | 在真實 FLSea 訓練集上選 `edge_tau` | 見下方「τ 校準」 |
 | `analysis/edge_metrics.py` | 邊緣帶 / 平坦區 AbsRel、DBE 邊界誤差（讀和 `evaluation.evaluate` 相同的 `pred/*.npy`） | 見下方「評估」 |
+| `analysis/a_figs.py` | 簡報第 17–20 頁的表格和圖（消融表、邊緣誤差佔比、權重敏感度、定性放大圖） | 見第 8 節 |
+| `analysis/a_diag.py` | 診斷：預測在 GT 邊界上的陡峭度、GT 邊界和影像輪廓是否對齊 | 見第 8 節 |
+| `analysis/toy_edge.py` | 模擬：位置不確定的小結構在各 loss 下的最佳預測（不需資料） | `python analysis/toy_edge.py` |
+| `docs/a_loss/` | FLSea 正式結果：`results.csv/md`、`experiments.csv`、`figs/` | — |
 
 ## 1. 公式
 
@@ -62,7 +66,7 @@ for img, depth_m, mask in loader:       # img (B,3,H,W) 已正規化；depth_m (
 | `gm_scales` | 4 | L_gm 與 L_edge 的尺度數 |
 | `trim` | 0 | 每張影像丟掉的最大殘差比例 |
 | `edge_source` | `"gt"` | `"gt"` 或 `"image"` |
-| `edge_tau` | 0.5 | GT 邊緣閾值（正規化 disparity 單位）；**要在 FLSea 上校準** |
+| `edge_tau` | 0.5 | GT 邊緣閾值（正規化 disparity 單位）；**要在 FLSea 上校準**，392 的校準值是 **0.1**（正式實驗都用 0.1） |
 | `edge_dilate` | 1 | 邊緣帶半寬（px，訓練解析度） |
 | `edge_image_frac` | 0.1 | `edge_source="image"` 時取最強的比例 |
 
@@ -119,7 +123,7 @@ FLSea 的遠處背景來自 photogrammetry、品質不好；若某些序列遠�
   邊界用 Canny 在正規化 disparity 上取，GT 和預測用同一組參數，並忽略有效區域的邊緣（GT 破洞不算深度邊緣）。
 - 輸出 `edge_metrics.json`（整體 + per-sequence）與 `edge_per_image.csv`。
 
-## 6. 目前驗證結果（12/11）
+## 6. 程式驗證（12/11，正式結果見第 8 節）
 
 **`python -m losses.sanity_check`：19/19 PASS。** 重點：
 仿射變換後的 GT 當預測 → loss ≈ 0（median 3e-5、lstsq 1e-7）；無效像素塞 NaN / inf / 1e4 → loss 與梯度完全不變；
@@ -145,8 +149,89 @@ FLSea 的遠處背景來自 photogrammetry、品質不好；若某些序列遠�
 也就是整體 AbsRel 差約 0.001、邊緣帶差約 0.003、DBE 差到 0.3 px。加上同一組圖訓練又評估、陸上影像、只有 150 步，**不能當作 FLSea 上的結論**。
 方向和預期一致，兩次都成立：只有 L_ssi 時邊緣帶幾乎沒改善（0.18→0.16），加上 L_gm 才改善；L_edge 再把邊緣帶誤差壓低約 0.01–0.02。
 
-## 7. 待確認
+## 7. 當時的待確認事項（12/11）
 
 - FLSea GT 的無效值編碼（0？NaN？）與遠景品質：拿到資料後用 `evaluation.sanity_check` 和 `calibrate_edge` 看一次。
 - D 的 loader 是否輸出 `(img, depth_m, mask)`；若 GT 和影像解析度不同，loss 會把預測放大到 GT 大小，邊緣在 GT 解析度上算。
 - 讀含中文路徑的檔案：`evaluation/datasets.read_rgb_bgr` 用 `cv2.imread`，Windows 上路徑有非 ASCII 字元會讀不到；資料放在 `D:/data/FLSea` 這種純英文路徑就沒問題。
+
+## 8. FLSea 正式結果（12/18）
+
+完整討論在 GitHub Issue「[A→D, E] Loss 消融完成」。數字和圖都放在 `docs/a_loss/`。
+
+### 設定
+
+- 共同設定：`configs/train/baseline_vits_392.json`，也就是 ViT-S、392、全部微調、encoder lr 2e-6、decoder 10×、poly、bf16、batch 8、5 epochs。各組**只改 `loss`**
+- 全部在同一台 RTX 3090 Ti 上跑，程式版本 `22306902`
+- 每個 run 用 val AbsRel 選 best checkpoint。所有數字都是 FLSea **val**（tiny_canyon），**test 沒有用來比較或選模型**
+- 邊緣指標用 `analysis.edge_metrics`：
+  - `--tau 0.03`、膨脹 2 px，邊緣帶約佔有效像素 5.9%
+  - DBE 上限 10 px
+  - 對齊方式 lsq_disp
+
+### 主表（val，平均 ± 標準差）
+
+| Loss | seeds | AbsRel | RMSE (m) | δ1 | 邊緣帶 AbsRel | 平坦區 AbsRel | DBE acc (px) | DBE comp (px) |
+|---|---|---|---|---|---|---|---|---|
+| 零樣本 | — | 0.1066 | 0.3737 | 0.8995 | 0.1579 | 0.1039 | 6.87 | 8.44 |
+| L1：L_ssi | 3 | 0.0769 ± 0.0006 | 0.2442 ± 0.0071 | 0.9373 ± 0.0022 | 0.1106 ± 0.0015 | 0.0750 ± 0.0006 | 6.02 ± 0.07 | 7.56 ± 0.06 |
+| L2：+ 2 L_gm（論文，baseline） | 3 | 0.0791 ± 0.0030 | 0.2271 ± 0.0079 | 0.9369 ± 0.0077 | 0.1160 ± 0.0014 | 0.0770 ± 0.0031 | 9.02 ± 0.54 | 9.77 ± 0.10 |
+| L3：L2 + 1 L_edge（GT 邊緣） | 3 | 0.0795 ± 0.0013 | 0.2332 ± 0.0025 | 0.9355 ± 0.0049 | 0.1118 ± 0.0035 | 0.0777 ± 0.0012 | 8.09 ± 0.75 | 9.51 ± 0.28 |
+| L3b：L2 + 1 L_edge（影像邊緣） | 1 | 0.0868 | 0.2403 | 0.9245 | 0.1279 | 0.0846 | 9.65 | 9.89 |
+
+權重敏感度（seed 0）：
+
+| | 0 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|
+| w_gm（w_edge = 0）的 AbsRel / DBE comp | 0.0776 / 7.51 | — | 0.0774 / 9.55 | 0.0758 / 9.65 | 0.0878 / 9.89 |
+| w_edge（w_gm = 2）的 AbsRel / DBE comp | 0.0758 / 9.65 | 0.0804 / 9.86 | 0.0802 / 9.82 | 0.0809 / 9.72 | — |
+
+### 結論
+
+3 個 seed 的 Welch t 檢定，沒有做多重比較校正，p 值僅供參考。
+
+- **整體 AbsRel**：L1、L2、L3 的差距都在雜訊內
+- **L_gm 是取捨**（L1 → L2）：
+  - RMSE −7%（p = 0.05）
+  - 但邊界明顯變差：邊緣帶 AbsRel +4.9%、DBE acc 6.0 → 9.0 px（p = 0.01）、DBE comp 7.6 → 9.8 px（p < 0.001）
+  - 只要 w_gm > 0，DBE comp 就接近上限
+- **L_edge（L2 → L3）**：
+  - 邊緣帶 AbsRel 0.1160 → 0.1118，但不顯著（p = 0.16）
+  - w_edge 在 0.5–2 之間沒有一致的趨勢
+- **影像邊緣（L3b）明顯變差**
+- **整合版維持 `ssi_gm`（論文 1 : 2），不加 L_edge**
+- **原因（`a_diag.py`、`toy_edge.py`）**：
+  - L2、L3 在 GT 邊界上的陡峭度只有 L1 的一半
+  - GT 邊界和影像輪廓是對齊的，所以不是標註偏移造成的
+  - 模擬顯示，當小結構的位置不確定時，L_gm 的最佳解是把它抹平；L_edge 用同一個梯度殘差，所以救不回來
+  - 這和第 1 節引用的論文觀察（加大 L_gm 讓預測更銳利）相反
+
+### 重現（Windows cmd，在 repo 根目錄）
+
+各組的 `--set`（L1、L2、L3 另外跑 `seed=1`、`seed=2`，名稱加 `_s1`、`_s2`）：
+
+| 名稱 | loss 設定 |
+|---|---|
+| `A_L1_ssi` | `loss.preset=ssi` |
+| `A_L2_ssi_gm` | `loss.preset=ssi_gm` |
+| `A_L3_edge` | `loss.preset=ssi_gm_edge loss.edge_tau=0.1` |
+| `A_L3b_iedge` | `loss.preset=ssi_gm_iedge loss.edge_image_frac=0.02` |
+| `A_we05` / `A_we2` | `loss.preset=ssi_gm_edge loss.edge_tau=0.1 loss.w_edge=0.5`（或 `2`） |
+| `A_wgm1` / `A_wgm4` | `loss.preset=ssi_gm loss.w_gm=1`（或 `4`） |
+
+```bat
+set CFG=configs/train/baseline_vits_392.json
+set ROOT=<FLSea 資料根目錄>
+:: 1. 訓練
+python -m training.train --config %CFG% --name A_L3_edge --set data.root=%ROOT% owner=A loss.preset=ssi_gm_edge loss.edge_tau=0.1
+:: 2. 用 best checkpoint 存 val 預測（零樣本 A_zeroshot 不加 --ckpt）
+python -m training.train --config %CFG% --name A_L3_edge --set data.root=%ROOT% owner=A loss.preset=ssi_gm_edge loss.edge_tau=0.1 --eval-only --ckpt outputs/A_L3_edge/ckpt/best.pth --split val --save-pred --tag eval_val
+:: 3. 邊緣指標
+python -m analysis.edge_metrics --list splits/val.txt --data-root %ROOT% --pred-dir outputs/A_L3_edge/eval_val/pred --out outputs/A_L3_edge/edge_val --tau 0.03
+:: 4. 定性圖用的預測（E 的 6 張固定樣本，只用來畫圖；只需要零樣本、L1、L2、L3 的 seed 0）
+python -m training.train --config %CFG% --name A_L3_edge --set data.root=%ROOT% data.test_list=evaluation/qual_samples.txt owner=A --eval-only --ckpt outputs/A_L3_edge/ckpt/best.pth --split test --save-pred --tag eval_qual
+:: 5. 表格和圖，輸出到 outputs/a_figs/
+python analysis/a_figs.py --root %ROOT%
+python analysis/a_diag.py --root %ROOT%
+python analysis/toy_edge.py
+```
