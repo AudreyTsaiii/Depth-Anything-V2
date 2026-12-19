@@ -3,6 +3,8 @@ checkpoints/
 outputs/
 __pycache__/
 *.pyc
+depth_vis/
+*.pth
 /data/
 /.runtime/
 kaggle.json
